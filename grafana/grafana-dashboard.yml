@@ -415,7 +415,7 @@ data:
                 "uid": "${ds}"
               },
               "editorMode": "code",
-              "expr": "sum(delta(glitchtip_events{namespace=\"$namespace\"}[$__interval])) / $__interval_s * 60",
+              "expr": "sum(delta(glitchtip_events{namespace=\"$namespace\"}[10m])) / 10",
               "legendFormat": "Events/Minute",
               "range": true,
               "refId": "A"
@@ -1896,5 +1896,5 @@ data:
       "timezone": "",
       "title": "Glitchtip Dashboard",
       "uid": "GRUqV30Vk",
-      "version": 7
+      "version": 8
     }
