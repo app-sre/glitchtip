@@ -140,7 +140,7 @@ data:
                 "uid": "${ds}"
               },
               "editorMode": "code",
-              "expr": "sum(delta(glitchtip_events{namespace=\"$namespace\"}[$__interval])) / $__interval_s * 60",
+              "expr": "sum(delta(glitchtip_events{namespace=\"$namespace\"}[10m])) / 10",
               "legendFormat": "Events/Minute",
               "range": true,
               "refId": "A"
@@ -1210,5 +1210,5 @@ data:
       "timezone": "",
       "title": "Glitchtip-Django",
       "uid": "liukzqh5oaruew",
-      "version": 3
+      "version": 4
     }
