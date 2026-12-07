@@ -18,24 +18,16 @@ The deployment consists of the following components in OpenShift (defined in `op
 
 | Component                          | Type       | Purpose                                                          |
 | ---------------------------------- | ---------- | ---------------------------------------------------------------- |
-| **glitchtip-web**                  | Deployment | Serves the API and frontend (granian ASGI server)                |
-| **glitchtip-worker**               | Deployment | Processes async tasks via django-tasks (`runworker --scheduler`) |
+| **glitchtip-web**                  | Deployment | Single process per replica: granian ASGI server with embedded task worker and scheduler (GlitchTip 7.0 model) |
 | **glitchtip-notification-cleaner** | CronJob    | Cleans the notification table daily (04:32 UTC)                  |
-| **KEDA ScaledObject**              | Autoscaler | Scales workers based on event ingest rate (prometheus query)     |
 
 ### Web
 
 - 3 replicas (default), rolling update (maxUnavailable: 0)
-- Port 8000 (granian), metrics on port 9090
+- Port 8000 (granian), metrics on port 9090 (granian) and `/metrics` on port 8000 (django-prometheus + vtasks task metrics)
 - Init containers: DB migration (`bin/run-migrate.sh`), API user creation (`appsre/create-api-users.py`), OIDC social app creation (`appsre/create-social-app.py`)
 - TCP-based readiness, startup, and liveness probes
-
-### Worker
-
-- 3-15 replicas, auto-scaled by KEDA based on event ingest rate
-- Runs `./manage.py runworker --scheduler --health-check-file /tmp/worker_health`
-- `--scheduler` replaces celery-beat (runs on every worker, coordinated via DB backend)
-- File-based liveness/readiness probes: checks `/tmp/worker_health` was modified within last 15 seconds
+- Since GlitchTip 7.0 every replica also consumes the task queue and runs the scheduler; scaling means more web replicas (the separate worker deployment and KEDA ScaledObject were removed with the 7.0.0 upgrade)
 
 ### Secrets
 
@@ -55,18 +47,16 @@ We apply patches and ship custom scripts on top of the upstream GlitchTip image.
 
 Applied during the Docker build (`Dockerfile`):
 
-| Patch                             | File                            | Purpose                                                                                                                        |
-| --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `00-skip-user-invitation-process` | `apps/organizations_ext/api.py` | Skips invitation emails and auto-creates Django users when adding members to an organization                                   |
-| `04-aws-s3-endpoint-url`          | `glitchtip/settings.py`         | Prepends `https://` to `AWS_S3_ENDPOINT_URL`                                                                                   |
-| `08-ingest-prometheus-middleware` | `glitchtip/ingest_asgi.py`      | Restores `PrometheusBeforeMiddleware` / `PrometheusAfterMiddleware` on ingest endpoints (stripped by upstream for performance) |
-| `09-prometheus-metrics`           | `apps/observability/metrics.py` | Adds `glitchtip_events` prometheus gauge with `project` and `organization` labels; restores `glitchtip_projects` gauge         |
+| Patch                             | File                            | Purpose                                                                                        |
+| --------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `00-skip-user-invitation-process` | `apps/organizations_ext/api.py` | Skips invitation emails and auto-creates Django users when adding members to an organization   |
+| `04-aws-s3-endpoint-url`          | `glitchtip/settings.py`         | Prepends `https://` to `AWS_S3_ENDPOINT_URL`                                                   |
+| `09-prometheus-metrics`           | `apps/observability/metrics.py` | Adds `glitchtip_events` prometheus gauge with `project` and `organization` labels; restores `glitchtip_projects` gauge |
 
 ### Custom Scripts
 
 | Script                            | Used by           | Purpose                                                                           |
 | --------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
-| `bin/run-worker.sh`               | Worker deployment | Overrides upstream to add `--health-check-file /tmp/worker_health` for k8s probes |
 | `appsre/create-api-users.py`      | Init container    | Creates superusers and API tokens from `APPSRE_API_USER_*` env vars               |
 | `appsre/create-social-app.py`     | Init container    | Creates/updates the `openid_connect` allauth `SocialApp` (SSO login) from `SSO_*` env vars, sourced from the app-interface managed-sso-client secret |
 | `appsre/cleanup-notifications.py` | CronJob           | Deletes all notification records to prevent unbounded table growth                |
@@ -83,12 +73,21 @@ Applied during the Docker build (`Dockerfile`):
 
 ### Django Prometheus Metrics (via middleware)
 
-These are provided by `django-prometheus` and require the middleware to be active (patch `08` restores this for ingest endpoints):
+These are provided by `django-prometheus` (active on the main app when `ENABLE_OBSERVABILITY_API=True`). Since GlitchTip 7.0, envelope ingest is served by the Rust pipeline and bypasses Django entirely, so ingest endpoints no longer appear in these per-view metrics:
 
-- `django_http_requests_total_by_view_transport_method_total` — request count per view (used by KEDA autoscaler)
+- `django_http_requests_total_by_view_transport_method_total` — request count per view
 - `django_http_requests_latency_seconds_by_view_method_bucket` — latency histogram per view
 - `django_http_responses_total_by_status_total` — response count per HTTP status
 - `django_http_requests_total_by_transport_total` — request count by transport
+
+### Task Metrics (django-vtasks)
+
+Exposed by the embedded worker on the app's `/metrics` endpoint (port 8000):
+
+- `vtasks_tasks_processed_total` — task executions by task name, queue and status
+- `vtasks_task_duration_seconds` — task execution time histogram (used by the Event Ingest Task Duration panel)
+- `vtasks_queue_depth` — pending tasks per queue
+- `vtasks_active_tasks` — currently running tasks per queue
 
 ### Granian Server Metrics
 
@@ -100,9 +99,9 @@ All dashboards are in `grafana/`:
 
 | Dashboard    | File                    | What it monitors                                                                                                    |
 | ------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| **Main**     | `grafana-dashboard.yml` | HAProxy availability, events/min, RDS connections/IOPS/latency, ElastiCache, pod resources, API latency percentiles |
+| **Main**     | `grafana-dashboard.yml` | HAProxy availability, events/min, RDS connections/IOPS/latency, ElastiCache, pod resources, event ingest task duration |
 | **Django**   | `grafana-django.yml`    | HTTP request/response rates, latency percentiles, top 10 endpoints, response body sizes                             |
-| **Projects** | `grafana-project.yml`   | Per-project event counts and rates (uses `glitchtip_events` from patch `07`)                                        |
+| **Projects** | `grafana-project.yml`   | Per-project event counts and rates (uses `glitchtip_events` from patch `09`)                                        |
 | **SLO**      | `grafana-slo.yml`       | Service level objective tracking                                                                                    |
 
 ## Release / Upgrade Process
@@ -131,14 +130,13 @@ After every upgrade, manually verify:
 - [ ] **OIDC / SSO login works** — log in via the web UI
 - [ ] **API user creation works** — `init-api-users` init container completes successfully
 - [ ] **Event ingestion works** — send a test event via Sentry SDK and verify it appears in the UI
-- [ ] **Worker pods become ready** — health check file `/tmp/worker_health` is being written
+- [ ] **Web pods become ready** — single process serves HTTP, task worker and scheduler; verify task processing in logs
 - [ ] **Web pod access logs** — verify web POD writes access logs
 - [ ] **Prometheus metrics present**:
   - `glitchtip_events` (per project/org)
   - `glitchtip_organizations`
   - `glitchtip_projects`
-  - `django_http_requests_total_by_view_transport_method_total` for `events` views (used by KEDA autoscaler)
-- [ ] **KEDA autoscaler** — check `ScaledObject` status, verify worker scaling on load
+  - `vtasks_tasks_processed_total` (task processing on the web pods' `/metrics`)
 - [ ] **Grafana dashboards** — all 4 dashboards load and show data
 - [ ] **Notification cleaner CronJob** — runs successfully on schedule
 - [ ] **Acceptance tests pass** — automated in CI, but verify in staging
@@ -198,7 +196,7 @@ make build
 make test
 ```
 
-The `docker-compose.yml` starts postgres, redis, web, worker, and init-api-users. Web is available at `http://localhost:8000`.
+The `docker-compose.yml` starts postgres, redis, glitchtip (single process: web + worker + scheduler), and init-api-users. Web is available at `http://localhost:8000`.
 
 Default local users:
 

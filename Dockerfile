@@ -36,7 +36,6 @@ COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.0@sha256:d0846e
 RUN uv sync --frozen --no-group dev
 
 # Our customizations
-COPY bin/* ./bin/
 COPY appsre ./appsre
 
 # Apply our patches
@@ -47,8 +46,6 @@ RUN cat patches/00-skip-user-invitation-process.patch | patch -p1
 RUN cat patches/04-aws-s3-endpoint-url.patch | patch -p1
 # Upstream is slowly reverting all my Prometheus metrics. I'm sick of it.
 RUN cat patches/09-prometheus-metrics.patch | patch -p1
-# Restore prometheus middleware on ingest endpoints for per-view metrics (needed by KEDA autoscaler)
-RUN cat patches/08-ingest-prometheus-middleware.patch | patch -p1
 
 
 #
