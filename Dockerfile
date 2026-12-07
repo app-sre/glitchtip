@@ -1,4 +1,4 @@
-ARG GLITCHTIP_VERSION=6.2.6
+ARG GLITCHTIP_VERSION=7.0.0
 
 #
 # Base image
@@ -10,7 +10,7 @@ FROM registry.access.redhat.com/ubi9/python-314@sha256:acdf79742d615b8948a6957f8
 # and turning this into its own FROM stage makes it show up as a "base image"
 # in the SBOM, which trips the base_image_registries.base_image_permitted
 # Enterprise Contract policy since this registry isn't Red Hat-trusted.
-COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:6.2.6@sha256:78291eaa3b93fa503ac795fd0dcce14eecb429a7e3ed9dcd4eaf247cea3b221c /code/LICENSE /licenses/LICENSE
+COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.0@sha256:d0846ea4f72a4b0a026a308633386edc2bfad6fbdf5d86c1acafe5837e67f4a4 /code/LICENSE /licenses/LICENSE
 
 ARG GLITCHTIP_VERSION
 ENV GLITCHTIP_VERSION=${GLITCHTIP_VERSION}
@@ -30,13 +30,12 @@ ENV \
     UV_NO_CACHE=true
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /bin/uv
-COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:6.2.6@sha256:78291eaa3b93fa503ac795fd0dcce14eecb429a7e3ed9dcd4eaf247cea3b221c --chown=1001:root /code ./
+COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.0@sha256:d0846ea4f72a4b0a026a308633386edc2bfad6fbdf5d86c1acafe5837e67f4a4 --chown=1001:root /code ./
 
 # Install the required packages
 RUN uv sync --frozen --no-group dev
 
 # Our customizations
-COPY bin/* ./bin/
 COPY appsre ./appsre
 
 # Apply our patches
@@ -47,8 +46,6 @@ RUN cat patches/00-skip-user-invitation-process.patch | patch -p1
 RUN cat patches/04-aws-s3-endpoint-url.patch | patch -p1
 # Upstream is slowly reverting all my Prometheus metrics. I'm sick of it.
 RUN cat patches/09-prometheus-metrics.patch | patch -p1
-# Restore prometheus middleware on ingest endpoints for per-view metrics (needed by KEDA autoscaler)
-RUN cat patches/08-ingest-prometheus-middleware.patch | patch -p1
 
 
 #

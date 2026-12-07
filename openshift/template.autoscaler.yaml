@@ -14,7 +14,7 @@ objects:
     GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN}
     PORT: "${GT_APP_PORT}"
     ENABLE_OBSERVABILITY_API: "${ENABLE_OBSERVABILITY_API}"
-    ENABLE_OPEN_USER_REGISTRATION: "${ENABLE_ORGANIZATION_CREATION}"
+    ENABLE_ORGANIZATION_CREATION: "${ENABLE_ORGANIZATION_CREATION}"
     ENABLE_USER_REGISTRATION: "${ENABLE_USER_REGISTRATION}"
     DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL}
     I_PAID_FOR_GLITCHTIP: "True"
@@ -24,7 +24,6 @@ objects:
     MAINTENANCE_EVENT_FREEZE: "${MAINTENANCE_EVENT_FREEZE}"
     MAX_ISSUES_PER_ALERT: "${MAX_ISSUES_PER_ALERT}"
     DATA_UPLOAD_MAX_NUMBER_FIELDS: "${DATA_UPLOAD_MAX_NUMBER_FIELDS}"
-    VTASKS_METRICS_PORT: "9091"
     GLITCHTIP_ENABLE_LOGS: "${GLITCHTIP_ENABLE_LOGS}"
     GLITCHTIP_ENABLE_UPTIME: "${GLITCHTIP_ENABLE_UPTIME}"
     GLITCHTIP_ENABLE_MCP: "${GLITCHTIP_ENABLE_MCP}"
@@ -281,8 +280,6 @@ objects:
               memory: ${{GT_WEB_MEMORY_LIMITS}}
         containers:
         - env:
-          - name: SERVER_ROLE
-            value: web
           - name: REDIS_URL
             valueFrom:
               secretKeyRef:
@@ -419,207 +416,6 @@ objects:
       app.kubernetes.io/component: web
       app.kubernetes.io/name: glitchtip
 
-# --------- WORKER DEPLOYMENT --------------
-- apiVersion: v1
-  kind: ServiceAccount
-  automountServiceAccountToken: false
-  metadata:
-    name: glitchtip-worker
-    labels:
-      app.kubernetes.io/component: worker
-      app.kubernetes.io/name: glitchtip
-
-- apiVersion: apps/v1
-  kind: Deployment
-  metadata:
-    annotations:
-      ignore-check.kube-linter.io/unset-cpu-requirements: "no cpu limits"
-    labels:
-      app.kubernetes.io/component: worker
-      app.kubernetes.io/name: glitchtip
-    name: glitchtip-worker
-  spec:
-    selector:
-      matchLabels:
-        app.kubernetes.io/component: worker
-        app.kubernetes.io/name: glitchtip
-    template:
-      metadata:
-        labels:
-          app.kubernetes.io/component: worker
-          app.kubernetes.io/name: glitchtip
-      spec:
-        restartPolicy: Always
-        serviceAccountName: glitchtip-worker
-        affinity:
-          podAntiAffinity:
-            preferredDuringSchedulingIgnoredDuringExecution:
-            - podAffinityTerm:
-                labelSelector:
-                  matchExpressions:
-                  - key: app.kubernetes.io/component
-                    operator: In
-                    values:
-                    - worker
-                topologyKey: topology.kubernetes.io/zone
-              weight: 100
-            - podAffinityTerm:
-                labelSelector:
-                  matchExpressions:
-                  - key: app.kubernetes.io/component
-                    operator: In
-                    values:
-                    - worker
-                topologyKey: kubernetes.io/hostname
-              weight: 1
-        containers:
-        - env:
-          - name: SERVER_ROLE
-            value: worker
-          - name: REDIS_URL
-            valueFrom:
-              secretKeyRef:
-                name: ${REDIS_SECRET_NAME}
-                key: redis.url
-          - name: DATABASE_HOST
-            valueFrom:
-              secretKeyRef:
-                name: ${RDS_SECRET_NAME}
-                key: db.host
-          - name: DATABASE_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: ${RDS_SECRET_NAME}
-                key: db.password
-          - name: DATABASE_NAME
-            valueFrom:
-              secretKeyRef:
-                name: ${RDS_SECRET_NAME}
-                key: db.name
-          - name: DATABASE_USER
-            valueFrom:
-              secretKeyRef:
-                name: ${RDS_SECRET_NAME}
-                key: db.user
-          - name: EMAIL_HOST
-            valueFrom:
-              secretKeyRef:
-                name: ${SMTP_SETTINGS_SECRET}
-                key: server
-          - name: EMAIL_HOST_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: ${SMTP_SETTINGS_SECRET}
-                key: password
-          - name: EMAIL_HOST_USER
-            valueFrom:
-              secretKeyRef:
-                name: ${SMTP_SETTINGS_SECRET}
-                key: username
-          - name: EMAIL_PORT
-            valueFrom:
-              secretKeyRef:
-                name: ${SMTP_SETTINGS_SECRET}
-                key: port
-          - name: EMAIL_USE_TLS
-            valueFrom:
-              secretKeyRef:
-                name: ${SMTP_SETTINGS_SECRET}
-                key: require_tls
-          - name: AWS_ACCESS_KEY_ID
-            valueFrom:
-              secretKeyRef:
-                name: ${S3_SECRET_NAME}
-                key: aws_access_key_id
-                optional: true
-          - name: AWS_SECRET_ACCESS_KEY
-            valueFrom:
-              secretKeyRef:
-                name: ${S3_SECRET_NAME}
-                key: aws_secret_access_key
-                optional: true
-          - name: AWS_STORAGE_BUCKET_NAME
-            valueFrom:
-              secretKeyRef:
-                name: ${S3_SECRET_NAME}
-                key: bucket
-                optional: true
-          - name: AWS_S3_ENDPOINT_URL
-            valueFrom:
-              secretKeyRef:
-                name: ${S3_SECRET_NAME}
-                key: endpoint
-                optional: true
-          - name: SECRET_KEY
-            valueFrom:
-              secretKeyRef:
-                name: glitchtip-secret
-                key: SECRET_KEY
-          envFrom:
-            - configMapRef:
-                name: glitchtip-configmap
-          image: "${IMAGE}:${IMAGE_TAG}"
-          name: worker
-          ports:
-          - containerPort: 9091
-            name: metrics
-          readinessProbe:
-            exec:
-              command:
-              - /bin/sh
-              - -c
-              - 'test -f /tmp/worker_health && [ $(($(date +%s) - $(stat -c %Y /tmp/worker_health))) -lt 15 ]'
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          livenessProbe:
-            exec:
-              command:
-              - /bin/sh
-              - -c
-              - 'test -f /tmp/worker_health && [ $(($(date +%s) - $(stat -c %Y /tmp/worker_health))) -lt 15 ]'
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          resources:
-            requests:
-              cpu: ${{GT_WORKER_CPU_REQUESTS}}
-              memory: ${{GT_WORKER_MEMORY_REQUESTS}}
-            limits:
-              memory: ${{GT_WORKER_MEMORY_LIMITS}}
-
-- apiVersion: v1
-  kind: Service
-  metadata:
-    labels:
-      app.kubernetes.io/component: worker
-      app.kubernetes.io/name: glitchtip
-    name: glitchtip-worker
-  spec:
-    ports:
-    - name: metrics
-      port: 9091
-      targetPort: 9091
-    selector:
-      app.kubernetes.io/component: worker
-      app.kubernetes.io/name: glitchtip
-
-- apiVersion: keda.sh/v1alpha1
-  kind: ScaledObject
-  metadata:
-    name: glitchtip-worker
-  spec:
-    scaleTargetRef:
-      name: glitchtip-worker
-    maxReplicaCount: ${{GT_WORKER_MAX_REPLICAS}}
-    minReplicaCount: ${{GT_WORKER_MIN_REPLICAS}}
-    triggers:
-    - type: prometheus
-      metadata:
-        serverAddress: http://prometheus-app-sre.openshift-customer-monitoring.svc.cluster.local:9090
-        metricName: eventRate
-        query: sum(rate(django_http_requests_total_by_view_transport_method_total{namespace="${NAMESPACE}", view=~".*event_envelope.*|api:event_store.*"}[5m]) * 60)
-        threshold: "${GT_WORKER_THRESHOLD}"
-
-
 # ---- Notification Cleaner Cron ------
 - apiVersion: v1
   kind: ServiceAccount
@@ -659,8 +455,6 @@ objects:
             - name: notification-cleaner
               command: ["python3", "appsre/cleanup-notifications.py"]
               env:
-              - name: SERVER_ROLE
-                value: beat
               - name: REDIS_URL
                 valueFrom:
                   secretKeyRef:
@@ -716,10 +510,6 @@ parameters:
 - name: IMAGE_TAG
   description: Glitchtip version
   value: "latest"
-  required: true
-
-- name: NAMESPACE
-  description: The namespace where this glitchtip instance is deployed
   required: true
 
 - name: GT_APP_PORT
@@ -905,35 +695,6 @@ parameters:
 
 - name: GT_MIGRATION_CPU_REQUESTS
   description: DB migration cpu requests
-  value: "100m"
-  required: true
-
-# Worker Pod limits
-- name: GT_WORKER_THRESHOLD
-  description: Worker threshold
-  value: "500"
-  required: true
-
-- name: GT_WORKER_MIN_REPLICAS
-  value: "3"
-  required: true
-
-- name: GT_WORKER_MAX_REPLICAS
-  value: "15"
-  required: true
-
-- name: GT_WORKER_MEMORY_REQUESTS
-  description: Worker memory requests
-  value: "1200Mi"
-  required: true
-
-- name: GT_WORKER_MEMORY_LIMITS
-  description: Worker memory limits
-  value: "1200Mi"
-  required: true
-
-- name: GT_WORKER_CPU_REQUESTS
-  description: Worker cpu requests
   value: "100m"
   required: true
 
