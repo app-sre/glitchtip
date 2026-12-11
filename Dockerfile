@@ -3,7 +3,7 @@ ARG GLITCHTIP_VERSION=7.0.0
 #
 # Base image
 #
-FROM registry.access.redhat.com/ubi9/python-314@sha256:acdf79742d615b8948a6957f8604800d55e87f29711c48e9480ad2aef8f92455 AS base
+FROM registry.access.redhat.com/ubi9/python-314@sha256:c8d0a2c69042044835b54650c52351447c16e31aeaa8d6c58c187f134fe77f72 AS base
 # NOTE: keep this tag in sync with GLITCHTIP_VERSION above. It must stay a
 # literal COPY --from= reference (not an ARG or a FROM-aliased stage):
 # Konflux's build-cli pre-pull step can't expand ARGs used in COPY --from=,
@@ -91,5 +91,5 @@ COPY django-tests/ apps/alerts/tests/
 # want -- the test re-runs against the new contract right there. (Also
 # avoids indefinite Docker layer-cache staleness that a floating :latest tag
 # would hit.)
-COPY --from=quay.io/redhat-services-prod/app-sre-tenant/glitchtip-jira-bridge-main/glitchtip-jira-bridge-main:latest@sha256:0f9e9df6fd0cba0eedc4d0c99cf65381902a633ad035347a67bcd675c10d21cb /opt/app-root/src/glitchtip_jira_bridge/models.py apps/alerts/tests/glitchtip_jira_bridge_models.py
+COPY --from=quay.io/redhat-services-prod/app-sre-tenant/glitchtip-jira-bridge-main/glitchtip-jira-bridge-main:latest@sha256:173fa26547b6dc0b325f1880480eef2d0e5e616506ce0c2bc5c7d025dbae6142 /opt/app-root/src/glitchtip_jira_bridge/models.py apps/alerts/tests/glitchtip_jira_bridge_models.py
 RUN make test
