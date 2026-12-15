@@ -3,7 +3,7 @@ ARG GLITCHTIP_VERSION=7.0.1
 #
 # Base image
 #
-FROM registry.access.redhat.com/ubi9/python-314@sha256:c8d0a2c69042044835b54650c52351447c16e31aeaa8d6c58c187f134fe77f72 AS base
+FROM registry.access.redhat.com/ubi9/python-314@sha256:bbdcc8c4a0223f89fd50b5a4f250b772877c72a6f42a1a1532d4558e5aa18a52 AS base
 # NOTE: keep this tag in sync with GLITCHTIP_VERSION above. It must stay a
 # literal COPY --from= reference (not an ARG or a FROM-aliased stage):
 # Konflux's build-cli pre-pull step can't expand ARGs used in COPY --from=,
