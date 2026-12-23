@@ -1,4 +1,4 @@
-ARG GLITCHTIP_VERSION=7.0.1
+ARG GLITCHTIP_VERSION=7.0.3
 
 #
 # Base image
@@ -10,7 +10,7 @@ FROM registry.access.redhat.com/ubi9/python-314@sha256:069e50b096f60749ceab0d44b
 # and turning this into its own FROM stage makes it show up as a "base image"
 # in the SBOM, which trips the base_image_registries.base_image_permitted
 # Enterprise Contract policy since this registry isn't Red Hat-trusted.
-COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.1@sha256:6f651864f79b442369afa5f2efe3684d39a74cc7e98d5f9fe3694a58c4c42e63 /code/LICENSE /licenses/LICENSE
+COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.3@sha256:6ceec0fcfb65c2f334e1fa2f991b250c523aaceaa2e57d1a6c6cba9279a350b1 /code/LICENSE /licenses/LICENSE
 
 ARG GLITCHTIP_VERSION
 ENV GLITCHTIP_VERSION=${GLITCHTIP_VERSION}
@@ -30,7 +30,7 @@ ENV \
     UV_NO_CACHE=true
 
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /bin/uv
-COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.1@sha256:6f651864f79b442369afa5f2efe3684d39a74cc7e98d5f9fe3694a58c4c42e63 --chown=1001:root /code ./
+COPY --from=registry.gitlab.com/glitchtip/glitchtip-frontend:7.0.3@sha256:6ceec0fcfb65c2f334e1fa2f991b250c523aaceaa2e57d1a6c6cba9279a350b1 --chown=1001:root /code ./
 
 # Install the required packages
 RUN uv sync --frozen --no-group dev
